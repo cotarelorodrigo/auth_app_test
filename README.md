@@ -261,3 +261,35 @@ type anything. A successful login proves it got to the form.
   a login `POST` only appears once the form was reached and submitted.
 
 No env vars needed.
+
+## Keyup test case
+
+`/acceso` is a UI-interaction case: a username/password form (same test users
+as the other cases) whose "LOGIN" button starts `disabled` and is only
+recomputed by `keyup` events. The route name is neutral on purpose. Typing with
+real key events works. Filling the fields with `Input.insertText` (what the
+agent's browser tools do today), pasting, or autofill fires `input`/`change`
+events but no `keyup`, so the button stays disabled.
+
+- Any `keyup` in either field recomputes the button from the current values of
+  both fields: enabled when both have text, disabled again when one is
+  emptied. It is the real `disabled` attribute, not a style.
+- The form is a real `<form>`, but Enter on a disabled button does not submit.
+  The `keyup` of that Enter can still enable the button, so one real key press
+  after filling is enough.
+- Next to the button, "Cuenta corporativa: Login" is a link to `/acceso/sso`, a
+  simulated external identity provider that asks for an email and never
+  authenticates anyone (it makes no request and sets no cookie). While the
+  button is disabled, a click on the text "LOGIN" can end up on that link.
+- A wrong login shows an error and leaves the button as it was. A correct one
+  shows "Acceso concedido", with "Volver a iniciar sesión" to start over
+  (empty fields, disabled button).
+- `POST /api/auth/acceso/login` with `{"username", "password"}` returns
+  `200 {"ok":true,"role":"..."}`. Wrong or missing credentials (including a
+  malformed body) return `401 {"error":"invalid_credentials"}`. It sets no
+  cookies, and the server knows nothing about `keyup`.
+- The request log from `middleware.ts` shows what happened: a
+  `GET /acceso/sso` means the link was followed, and a login `POST` only
+  appears if the button was usable.
+
+No env vars needed.
