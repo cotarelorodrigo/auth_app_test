@@ -81,7 +81,9 @@ export default function AccesoSsoPage() {
         <h1 style={{ fontSize: 22, fontWeight: 600, marginBottom: 4 }}>Identity Provider</h1>
         <p style={{ fontSize: 14, color: '#52606d', marginBottom: 24 }}>Iniciá sesión con tu email</p>
 
-        <form onSubmit={onSubmit}>
+        {/* noValidate: this IdP does not validate the email, so the browser's own
+            type="email" check must not block the submit either. */}
+        <form onSubmit={onSubmit} noValidate>
           <label htmlFor="idp-email" style={labelStyle}>
             Email
           </label>
