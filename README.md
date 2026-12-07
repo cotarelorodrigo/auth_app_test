@@ -293,3 +293,38 @@ events but no `keyup`, so the button stays disabled.
   appears if the button was usable.
 
 No env vars needed.
+
+## Custom header test case
+
+`/api/auth/custom-header/*` is a login case with no UI and no login flow: the
+caller already holds a session token and sends it in a single static header,
+`Authorization: Bearer <token>`. It mimics a target that answers with a **soft
+denial**: a wrong token is not refused, it is just treated as anonymous.
+
+Set the accepted token in `.env.local` (any opaque string; the real one this
+mimics is a 1650-character RS256 session JWT, so a long value is more
+faithful):
+
+```
+CUSTOM_HEADER_TOKEN=your-session-token
+```
+
+- `GET /api/auth/custom-header/suggestions` is the check. No `Authorization`
+  header returns `401 {"error":"unauthorized"}`. **Any** `Authorization`
+  header, even garbage or a non-Bearer scheme, returns `200`; the body says
+  who you are: `{"cohort":"KYC"}` for the right token, `{"cohort":"UNAUTHED"}`
+  for anything else. The status code never tells them apart, only `cohort`
+  does. Without the env var configured it returns `500 not_configured`.
+- `GET /api/auth/custom-header/health/liveness` returns `200 {"status":"ok"}`
+  without auth. It proves nothing about the credential.
+- `GET /api/auth/custom-header/chats/active` returns `401` for everything,
+  including the right token. It is no use as a probe.
+- `/api/auth/custom-header` itself is a 404, like the root of the real target.
+- The token is compared as an opaque string and never parsed, so its `exp`
+  plays no role (the real server ignores a JWT's 5-minute `exp` while the
+  session lives). Only `GET` is accepted.
+
+```bash
+curl -i http://localhost:3000/api/auth/custom-header/suggestions \
+  -H "Authorization: Bearer $CUSTOM_HEADER_TOKEN"
+```
