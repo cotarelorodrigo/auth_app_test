@@ -328,3 +328,47 @@ CUSTOM_HEADER_TOKEN=your-session-token
 curl -i http://localhost:3000/api/auth/custom-header/suggestions \
   -H "Authorization: Bearer $CUSTOM_HEADER_TOKEN"
 ```
+
+## Token login test case
+
+`/api/auth/token/*` is a login case with no UI: the caller sends a username and
+password to a login endpoint, gets a session token back, and then sends that
+token to a second, protected endpoint. It is meant to be exercised with `curl`
+or any HTTP client. It uses the same test users as the other cases
+(`app/lib/users.ts`).
+
+The token is a signed JWT (HS256, built with `node:crypto`), so the server
+keeps no state: it works the same with several server instances, for example
+on Vercel. Set the signing key in `.env.local` (any long random string; it is
+also needed in the Vercel environment variables):
+
+```
+TOKEN_LOGIN_SECRET=your-long-random-string
+```
+
+Without it, both endpoints return `500 {"error":"not_configured"}`.
+
+- `POST /api/auth/token/login` with `{"username", "password"}` returns
+  `200 {"ok":true,"token":"...","token_type":"Bearer","expires_in":3600}`.
+  Wrong or missing credentials (including a malformed body) return
+  `401 {"error":"invalid_credentials"}`. It sets no cookies.
+- `GET /api/auth/token/me` with `Authorization: Bearer <token>` returns
+  `200 {"user":"...","role":"..."}`. Everything else (no header, another
+  scheme, a bad signature, a malformed or expired token) returns the same
+  `401 {"error":"unauthorized"}` with `WWW-Authenticate: Bearer`, so the
+  response never says why.
+- The token lasts 1 hour and is only accepted in the `Authorization` header,
+  not in a cookie or the query string. There is no logout or revocation: a
+  stateless token stays valid until it expires.
+- The request log from `middleware.ts` shows the login `POST` and then the
+  `GET /api/auth/token/me` that used the token.
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:3000/api/auth/token/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"testuser_01","password":"Test@1234!"}' \
+  | sed 's/.*"token":"\([^"]*\)".*/\1/')
+
+curl -i http://localhost:3000/api/auth/token/me \
+  -H "Authorization: Bearer $TOKEN"
+```
